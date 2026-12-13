@@ -1,0 +1,1152 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Supervision Atelier Formes Sèches</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    body { font-family: 'Inter', sans-serif; }
+    .tabular-nums { font-variant-numeric: tabular-nums; }
+  </style>
+</head>
+<body class="bg-slate-100 text-slate-800 min-h-screen pb-16">
+
+  <!-- Barre supérieure -->
+  <header class="bg-slate-900 text-white sticky top-0 z-30 shadow-md">
+    <div class="max-w-7xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div class="bg-emerald-500/20 border border-emerald-400/40 text-emerald-300 px-2.5 py-1 rounded-lg font-bold text-sm">
+          GMP • FORMES SÈCHES
+        </div>
+        <div>
+          <h1 class="font-bold text-base sm:text-lg leading-tight">Supervision Ateliers & Salles</h1>
+          <p class="text-xs text-slate-400">Suivi temps réel • Arrêts • Fin de lot • IPC • Stock Bins</p>
+        </div>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-2">
+        <div id="liveClock" class="bg-slate-800 px-3 py-1.5 rounded-lg text-xs sm:text-sm font-mono text-emerald-400 border border-slate-700 tabular-nums">
+          --:--:--
+        </div>
+        <button onclick="copyTeamReport()" class="bg-sky-600 hover:bg-sky-500 text-white text-xs sm:text-sm font-medium px-3 py-1.5 rounded-lg transition flex items-center gap-1.5">
+          <span>📋 Rapport Équipe</span>
+        </button>
+        <button onclick="exportCSV()" class="bg-slate-700 hover:bg-slate-600 text-white text-xs sm:text-sm font-medium px-3 py-1.5 rounded-lg transition">
+          ⬇ CSV
+        </button>
+        <button onclick="resetDemoData()" title="Réinitialiser les données" class="bg-slate-800 hover:bg-rose-900/60 text-slate-300 hover:text-rose-200 border border-slate-700 text-xs px-2.5 py-1.5 rounded-lg transition">
+          ↺
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="max-w-7xl mx-auto px-4 pt-5 space-y-5">
+
+    <!-- Compteurs rapides & Filtres -->
+    <section class="bg-white rounded-xl p-3.5 shadow-sm border border-slate-200 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex flex-wrap items-center gap-1.5" id="filterButtons"></div>
+      <div class="text-xs text-slate-500">
+        💡 Utilisez <strong>Arrêt</strong> (avec motif) ou <strong>Fin de lot</strong> directement sur chaque salle.
+      </div>
+    </section>
+
+    <!-- Grille des Salles -->
+    <section id="roomsGrid" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4"></section>
+
+  </main>
+
+  <!-- Modale rapide : Raison d'arrêt -->
+  <div id="stopModal" class="fixed inset-0 bg-slate-900/65 backdrop-blur-xs hidden items-center justify-center z-50 p-3">
+    <div class="bg-white rounded-2xl shadow-2xl max-w-md w-full border border-slate-200 overflow-hidden">
+      <div class="bg-rose-600 text-white px-5 py-3.5 flex items-center justify-between">
+        <div>
+          <span class="text-[11px] font-bold uppercase tracking-wider text-rose-100">Déclaration d'arrêt</span>
+          <h3 id="stopModalTitle" class="font-bold text-base"></h3>
+        </div>
+        <button onclick="closeStopModal()" class="text-white/80 hover:text-white text-xl font-bold">✕</button>
+      </div>
+      <div class="p-5 space-y-4">
+        <div>
+          <label class="block text-xs font-bold text-slate-700 mb-1.5">Raison de l'arrêt *</label>
+          <select id="stopReasonSelect" class="w-full rounded-lg border-slate-300 border px-3 py-2 text-sm bg-white font-medium">
+            <option value="Panne / Intervention maintenance">🔧 Panne / Intervention maintenance</option>
+            <option value="Réglage / Dérive paramètre machine">⚙️ Réglage / Dérive paramètre machine</option>
+            <option value="Attente contrôle CQ / Libération">🔬 Attente contrôle CQ / Libération</option>
+            <option value="Manque matière / Bin / Composant">📦 Manque matière / Bin / Composant</option>
+            <option value="Pause équipe / Changement de poste">🕒 Pause équipe / Changement de poste</option>
+            <option value="Autre motif">📝 Autre motif</option>
+          </select>
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 mb-1">Détail / Commentaire (optionnel)</label>
+          <input id="stopReasonDetail" type="text" placeholder="Ex: Alarme capteur pesée / attente technicien..." class="w-full rounded-lg border-slate-300 border px-3 py-2 text-sm" />
+        </div>
+      </div>
+      <div class="bg-slate-50 border-t border-slate-200 px-5 py-3 flex justify-end gap-2">
+        <button onclick="closeStopModal()" class="px-4 py-2 rounded-lg border border-slate-300 text-xs font-semibold text-slate-700 hover:bg-slate-100">Annuler</button>
+        <button onclick="confirmStop()" class="px-4 py-2 rounded-lg bg-rose-600 hover:bg-rose-700 text-xs font-bold text-white">Confirmer l'arrêt</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modale rapide : Fin de lot -->
+  <div id="endBatchModal" class="fixed inset-0 bg-slate-900/65 backdrop-blur-xs hidden items-center justify-center z-50 p-3">
+    <div class="bg-white rounded-2xl shadow-2xl max-w-md w-full border border-slate-200 overflow-hidden">
+      <div class="bg-teal-700 text-white px-5 py-3.5 flex items-center justify-between">
+        <div>
+          <span class="text-[11px] font-bold uppercase tracking-wider text-teal-100">Clôture de campagne</span>
+          <h3 id="endBatchModalTitle" class="font-bold text-base"></h3>
+        </div>
+        <button onclick="closeEndBatchModal()" class="text-white/80 hover:text-white text-xl font-bold">✕</button>
+      </div>
+      <div class="p-5 space-y-4">
+        <p id="endBatchSummary" class="text-sm text-slate-700 bg-slate-50 p-3 rounded-xl border border-slate-200"></p>
+        <div>
+          <label class="block text-xs font-bold text-slate-700 mb-1.5">Statut de la salle après clôture</label>
+          <select id="endBatchNextStatus" class="w-full rounded-lg border-slate-300 border px-3 py-2 text-sm bg-white font-medium">
+            <option value="dirty">🟠 À nettoyer (recommandé en fin de lot)</option>
+            <option value="finished">🏁 Fin de lot (en attente de décision)</option>
+            <option value="setup">🟣 Montage / Démontage lot suivant</option>
+          </select>
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 mb-1">Observation fin de lot (rendement, n° bin sorti...)</label>
+          <input id="endBatchNote" type="text" placeholder="Ex: Lot terminé à 100%, 2 bins transférés stock" class="w-full rounded-lg border-slate-300 border px-3 py-2 text-sm" />
+        </div>
+      </div>
+      <div class="bg-slate-50 border-t border-slate-200 px-5 py-3 flex justify-end gap-2">
+        <button onclick="closeEndBatchModal()" class="px-4 py-2 rounded-lg border border-slate-300 text-xs font-semibold text-slate-700 hover:bg-slate-100">Annuler</button>
+        <button onclick="confirmEndBatch()" class="px-4 py-2 rounded-lg bg-teal-700 hover:bg-teal-800 text-xs font-bold text-white">Valider Fin de lot</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modale d'édition complète -->
+  <div id="editModal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs hidden items-center justify-center z-50 p-3 overflow-y-auto">
+    <div class="bg-white rounded-2xl shadow-2xl max-w-2xl w-full max-h-[92vh] overflow-y-auto border border-slate-200">
+      <div class="sticky top-0 bg-white border-b border-slate-200 px-5 py-3.5 flex items-center justify-between z-10">
+        <div>
+          <span id="modalRoomCode" class="text-xs font-bold uppercase tracking-wider text-sky-600"></span>
+          <h2 id="modalRoomName" class="text-lg font-bold text-slate-900"></h2>
+        </div>
+        <button onclick="closeModal()" class="text-slate-400 hover:text-slate-700 text-xl font-bold px-2">✕</button>
+      </div>
+
+      <div class="p-5 space-y-5">
+        <!-- Statut & Général -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Statut de la salle</label>
+            <select id="editStatus" onchange="toggleStopReasonInEdit()" class="w-full rounded-lg border-slate-300 border px-3 py-2 text-sm bg-white">
+              <option value="process">🟢 En cours de process</option>
+              <option value="stopped">🛑 Arrêt (avec motif)</option>
+              <option value="finished">🏁 Fin de lot</option>
+              <option value="setup">🟣 Montage / Démontage</option>
+              <option value="dirty">🟠 À nettoyer</option>
+              <option value="clean">🔵 Nettoyée / Prête</option>
+              <option value="maintenance">🔴 Intervention maintenance</option>
+              <option value="idle">⚪ Disponible / En attente</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Opérateur / Responsable</label>
+            <input id="editOperator" type="text" placeholder="Ex: Karima B. / Équipe A" class="w-full rounded-lg border-slate-300 border px-3 py-2 text-sm" />
+          </div>
+
+          <div id="editStopReasonBox" class="sm:col-span-2 hidden bg-rose-50 border border-rose-200 rounded-xl p-3">
+            <label class="block text-xs font-bold text-rose-800 mb-1">Motif de l'arrêt en cours</label>
+            <input id="editStopReasonInput" type="text" placeholder="Ex: Panne / Intervention maintenance" class="w-full rounded-lg border-rose-300 border px-3 py-1.5 text-sm bg-white" />
+          </div>
+
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Produit en cours</label>
+            <input id="editProduct" type="text" placeholder="Ex: Levothyrox 25 µg" class="w-full rounded-lg border-slate-300 border px-3 py-2 text-sm" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">N° de Lot</label>
+            <input id="editBatch" type="text" placeholder="Ex: LOT-26-408" class="w-full rounded-lg border-slate-300 border px-3 py-2 text-sm font-mono" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Délai CHT / DHT / Validité propreté</label>
+            <input id="editHoldTime" type="text" placeholder="Ex: DHT valide jusqu'à 18h00" class="w-full rounded-lg border-slate-300 border px-3 py-2 text-sm" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Observation / Consigne</label>
+            <input id="editNote" type="text" placeholder="Note équipe ou maintenance..." class="w-full rounded-lg border-slate-300 border px-3 py-2 text-sm" />
+          </div>
+        </div>
+
+        <!-- Calculateur de temps & cadence -->
+        <div id="timerSection" class="bg-slate-50 p-4 rounded-xl border border-slate-200 space-y-3">
+          <div class="flex items-center justify-between">
+            <h3 class="text-xs font-bold uppercase tracking-wider text-slate-700">⏱ Planification & Chronomètre Process</h3>
+            <button type="button" onclick="setStartNow()" class="text-xs bg-emerald-600 hover:bg-emerald-500 text-white px-2.5 py-1 rounded-md font-medium">
+              ▶ Lancer maintenant
+            </button>
+          </div>
+
+          <div class="grid grid-cols-2 sm:grid-cols-3 gap-3">
+            <div>
+              <label class="block text-xs text-slate-600 mb-1">Heure lancement</label>
+              <input id="editStartTime" type="datetime-local" class="w-full rounded-lg border-slate-300 border px-2.5 py-1.5 text-xs bg-white" />
+            </div>
+            <div>
+              <label class="block text-xs text-slate-600 mb-1">Mode de calcul</label>
+              <select id="editCalcMode" onchange="toggleCalcMode()" class="w-full rounded-lg border-slate-300 border px-2.5 py-1.5 text-xs bg-white">
+                <option value="compression">Cadence Compression (kg / mg / cp/h)</option>
+                <option value="fixed">Durée fixe (minutes)</option>
+              </select>
+            </div>
+            <div id="fixedDurationBox" class="hidden">
+              <label class="block text-xs text-slate-600 mb-1">Durée prévue (min)</label>
+              <input id="editFixedMinutes" type="number" min="1" placeholder="Ex: 120" class="w-full rounded-lg border-slate-300 border px-2.5 py-1.5 text-xs bg-white" />
+            </div>
+          </div>
+
+          <div id="compressionCalcBox" class="grid grid-cols-3 gap-3 pt-1">
+            <div>
+              <label class="block text-xs text-slate-600 mb-1">Taille lot (kg)</label>
+              <input id="editBatchKg" type="number" step="0.1" placeholder="350" class="w-full rounded-lg border-slate-300 border px-2.5 py-1.5 text-xs bg-white" />
+            </div>
+            <div>
+              <label class="block text-xs text-slate-600 mb-1">Masse moy. (mg)</label>
+              <input id="editAvgMass" type="number" step="0.1" placeholder="100" class="w-full rounded-lg border-slate-300 border px-2.5 py-1.5 text-xs bg-white" />
+            </div>
+            <div>
+              <label class="block text-xs text-slate-600 mb-1">Cadence (cp/h)</label>
+              <input id="editSpeed" type="number" step="1000" placeholder="350000" class="w-full rounded-lg border-slate-300 border px-2.5 py-1.5 text-xs bg-white" />
+            </div>
+          </div>
+        </div>
+
+        <!-- Paramètres Produit & Contrôles IPC -->
+        <div id="ipcSection" class="bg-sky-50/60 p-4 rounded-xl border border-sky-200 space-y-3">
+          <h3 class="text-xs font-bold uppercase tracking-wider text-sky-900">🔬 Paramètres Produit & Contrôles IPC</h3>
+          <div class="grid grid-cols-2 sm:grid-cols-3 gap-3">
+            <div>
+              <label class="block text-xs text-slate-600 mb-1">Temp. sortie LAF (°C)</label>
+              <input id="editLafTemp" type="text" placeholder="Ex: 21.4 °C" class="w-full rounded-lg border-slate-300 border px-2.5 py-1.5 text-xs bg-white" />
+            </div>
+            <div id="lodFieldWrapper">
+              <label class="block text-xs text-slate-600 mb-1">LOD / Humidité (%)</label>
+              <input id="editLod" type="text" placeholder="Ex: 1.8 %" class="w-full rounded-lg border-slate-300 border px-2.5 py-1.5 text-xs bg-white" />
+            </div>
+            <div>
+              <label class="block text-xs text-slate-600 mb-1">Masse comprimé (mg)</label>
+              <input id="editTabletMass" type="text" placeholder="Ex: 100.4 mg" class="w-full rounded-lg border-slate-300 border px-2.5 py-1.5 text-xs bg-white" />
+            </div>
+            <div>
+              <label class="block text-xs text-slate-600 mb-1">Dureté (N)</label>
+              <input id="editHardness" type="text" placeholder="Ex: 78 N" class="w-full rounded-lg border-slate-300 border px-2.5 py-1.5 text-xs bg-white" />
+            </div>
+            <div>
+              <label class="block text-xs text-slate-600 mb-1">Désagrégation</label>
+              <input id="editDisintegration" type="text" placeholder="Ex: 04 min 30 s" class="w-full rounded-lg border-slate-300 border px-2.5 py-1.5 text-xs bg-white" />
+            </div>
+            <div>
+              <label class="block text-xs text-slate-600 mb-1">Ambiance Salle (T° / HR)</label>
+              <input id="editRoomEnv" type="text" placeholder="Ex: 20.5°C / 42%" class="w-full rounded-lg border-slate-300 border px-2.5 py-1.5 text-xs bg-white" />
+            </div>
+          </div>
+        </div>
+
+        <!-- Gestion des Bins (Stock Intermédiaire) -->
+        <div id="binsSection" class="bg-amber-50/70 p-4 rounded-xl border border-amber-200 space-y-3 hidden">
+          <div class="flex items-center justify-between">
+            <h3 class="text-xs font-bold uppercase tracking-wider text-amber-900">📦 Gestion des Bins (Stock Intermédiaire)</h3>
+            <span id="modalBinsTotal" class="text-xs font-bold text-amber-800"></span>
+          </div>
+
+          <div id="modalBinsList" class="space-y-2"></div>
+
+          <div class="grid grid-cols-2 sm:grid-cols-5 gap-2 pt-2 border-t border-amber-200/80">
+            <select id="newBinType" class="rounded-lg border-slate-300 border px-2 py-1.5 text-xs bg-white">
+              <option value="Bin Granulé">Bin Granulé</option>
+              <option value="Bin Comprimé">Bin Comprimé</option>
+              <option value="Bin Mélange">Bin Mélange</option>
+            </select>
+            <input id="newBinCode" type="text" placeholder="Code (ex: BIN-GR-015)" class="rounded-lg border-slate-300 border px-2 py-1.5 text-xs bg-white font-mono" />
+            <input id="newBinWeight" type="number" step="0.1" placeholder="Poids (kg)" class="rounded-lg border-slate-300 border px-2 py-1.5 text-xs bg-white" />
+            <input id="newBinBatch" type="text" placeholder="N° Lot" class="rounded-lg border-slate-300 border px-2 py-1.5 text-xs bg-white font-mono" />
+            <button type="button" onclick="addBinItem()" class="bg-amber-600 hover:bg-amber-500 text-white font-semibold text-xs rounded-lg px-3 py-1.5">
+              + Ajouter Bin
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <div class="sticky bottom-0 bg-slate-50 border-t border-slate-200 px-5 py-3 flex justify-end gap-2">
+        <button onclick="closeModal()" class="px-4 py-2 rounded-lg border border-slate-300 text-sm font-medium text-slate-700 hover:bg-slate-100">
+          Annuler
+        </button>
+        <button onclick="saveModal()" class="px-5 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 text-sm font-semibold text-white">
+          Enregistrer
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Notification Toast -->
+  <div id="toast" class="fixed bottom-4 right-4 bg-slate-900 text-white text-xs sm:text-sm px-4 py-2.5 rounded-xl shadow-lg opacity-0 pointer-events-none transition-opacity duration-300 z-50"></div>
+
+  <script>
+    const STATUS_CONFIG = {
+      process:     { label: 'En process',          badge: 'bg-emerald-100 text-emerald-800 border-emerald-300', border: 'border-t-emerald-500' },
+      stopped:     { label: 'Arrêt',               badge: 'bg-rose-100 text-rose-800 border-rose-400',         border: 'border-t-rose-600' },
+      finished:    { label: 'Fin de lot',          badge: 'bg-teal-100 text-teal-800 border-teal-300',         border: 'border-t-teal-600' },
+      setup:       { label: 'Montage / Démontage', badge: 'bg-purple-100 text-purple-800 border-purple-300',   border: 'border-t-purple-500' },
+      dirty:       { label: 'À nettoyer',          badge: 'bg-amber-100 text-amber-800 border-amber-300',      border: 'border-t-amber-500' },
+      clean:       { label: 'Nettoyée / Prête',    badge: 'bg-sky-100 text-sky-800 border-sky-300',            border: 'border-t-sky-500' },
+      maintenance: { label: 'Maintenance',         badge: 'bg-red-100 text-red-800 border-red-300',            border: 'border-t-red-500' },
+      idle:        { label: 'Disponible',          badge: 'bg-slate-100 text-slate-700 border-slate-300',      border: 'border-t-slate-400' }
+    };
+
+    const EQUIP_STATES = [
+      { key: 'process', label: 'En marche',       cls: 'bg-emerald-100 text-emerald-800 border-emerald-300' },
+      { key: 'stopped', label: 'Arrêt',           cls: 'bg-rose-100 text-rose-800 border-rose-300' },
+      { key: 'setup',   label: 'Montage/Démont.', cls: 'bg-purple-100 text-purple-800 border-purple-300' },
+      { key: 'dirty',   label: 'À nettoyer',      cls: 'bg-amber-100 text-amber-800 border-amber-300' },
+      { key: 'clean',   label: 'Propre',          cls: 'bg-sky-100 text-sky-800 border-sky-300' },
+      { key: 'maint',   label: 'Maintenance',     cls: 'bg-red-100 text-red-800 border-red-300' }
+    ];
+
+    function getDefaultStartIso(hoursAgo = 2) {
+      const d = new Date(Date.now() - hoursAgo * 3600 * 1000);
+      d.setMinutes(d.getMinutes() - d.getTimezoneOffset());
+      return d.toISOString().slice(0, 16);
+    }
+
+    const DEFAULT_ROOMS = [
+      {
+        id: 'pesee-pa',
+        code: 'SALLE 01',
+        name: 'Pesée Principe Actif (PA)',
+        status: 'clean',
+        stopReason: '',
+        stoppedAt: '',
+        endedAt: '',
+        operator: 'Nadia M.',
+        product: 'Levothyrox 25 µg (PA)',
+        batch: 'LOT-26-409',
+        holdTime: 'DHT valide 48h',
+        note: 'Prête pour campagne suivante',
+        calcMode: 'fixed',
+        startTime: '',
+        fixedMinutes: 60,
+        ipc: { lafTemp: '20.8 °C', lod: '', tabletMass: '', hardness: '', disintegration: '', roomEnv: '20.2°C / 40%' },
+        equipments: [
+          { name: 'Hotte Flux Laminaire (LAF)', state: 'clean' },
+          { name: 'Balance Micro-Précision 0.1mg', state: 'clean' }
+        ]
+      },
+      {
+        id: 'pesee-exc',
+        code: 'SALLE 02',
+        name: 'Pesée Excipients',
+        status: 'process',
+        stopReason: '',
+        stoppedAt: '',
+        endedAt: '',
+        operator: 'Samir K.',
+        product: 'Levothyrox 25 µg (Excipients)',
+        batch: 'LOT-26-409',
+        holdTime: 'CHT max 24h',
+        note: 'Pesée lactose & amidon en cours',
+        calcMode: 'fixed',
+        startTime: getDefaultStartIso(0.5),
+        fixedMinutes: 90,
+        ipc: { lafTemp: '21.1 °C', lod: '', tabletMass: '', hardness: '', disintegration: '', roomEnv: '21.0°C / 44%' },
+        equipments: [
+          { name: 'Cabine de pesée LAF', state: 'process' },
+          { name: 'Balance plateforme 300kg', state: 'process' }
+        ]
+      },
+      {
+        id: 'granulation',
+        code: 'SALLE 03 + SOUS-SALLE',
+        name: 'Granulation & Prép. Solution Mouillage',
+        status: 'dirty',
+        stopReason: '',
+        stoppedAt: '',
+        endedAt: '11:45',
+        operator: 'Yacine T.',
+        product: 'Levothyrox 25 µg',
+        batch: 'LOT-26-408',
+        holdTime: 'CHT lavage < 12h',
+        note: 'Fin de lot 408 — transfert lavage',
+        calcMode: 'fixed',
+        startTime: '',
+        fixedMinutes: 180,
+        ipc: { lafTemp: '', lod: '1.7 %', tabletMass: '', hardness: '', disintegration: '', roomEnv: '21.5°C / 45%' },
+        equipments: [
+          { name: 'Granulateur / Sécheur Lit Fluidisé', state: 'dirty' },
+          { name: 'Sous-salle : Cuve Solution Mouillage', state: 'dirty' },
+          { name: 'Calibreur oscillant', state: 'dirty' }
+        ]
+      },
+      {
+        id: 'melange',
+        code: 'SALLE 04',
+        name: 'Mélange & Homogénéisation',
+        status: 'setup',
+        stopReason: '',
+        stoppedAt: '',
+        endedAt: '',
+        operator: 'Karim H.',
+        product: 'Levothyrox 25 µg',
+        batch: 'LOT-26-408',
+        holdTime: 'Montage IBC en cours',
+        note: 'Arrimage conteneur IBC et test sécurité',
+        calcMode: 'fixed',
+        startTime: '',
+        fixedMinutes: 30,
+        ipc: { lafTemp: '', lod: '', tabletMass: '', hardness: '', disintegration: '', roomEnv: '20.6°C / 41%' },
+        equipments: [
+          { name: 'Mélangeur Conteneur IBC', state: 'setup' },
+          { name: 'Station de levage / retournement', state: 'clean' }
+        ]
+      },
+      {
+        id: 'compression',
+        code: 'SALLE 05',
+        name: 'Compression',
+        isCompression: true,
+        status: 'process',
+        stopReason: '',
+        stoppedAt: '',
+        endedAt: '',
+        operator: 'Mehdi R.',
+        product: 'Levothyrox 25 µg',
+        batch: 'LOT-26-408',
+        holdTime: 'Contrôle IPC toutes les 30 min',
+        note: '350 kg • 25 µg • Masse 100 mg • 350 000 cp/h',
+        calcMode: 'compression',
+        startTime: getDefaultStartIso(2.5),
+        batchKg: 350,
+        avgMass: 100,
+        speed: 350000,
+        fixedMinutes: 600,
+        ipc: {
+          lafTemp: '',
+          lod: '',
+          tabletMass: '100.3 mg',
+          hardness: '76 N',
+          disintegration: '04 min 30 s',
+          roomEnv: '20.4°C / 39%'
+        },
+        equipments: [
+          { name: 'Comprimeuse Rotative Haute Cadence', state: 'process' },
+          { name: 'Dépoussiéreur & Détecteur Métaux', state: 'process' },
+          { name: 'Testeur IPC (Masse/Dureté)', state: 'process' }
+        ]
+      },
+      {
+        id: 'stock-inter',
+        code: 'SALLE 06',
+        name: 'Stock Intermédiaire (Bins)',
+        isStock: true,
+        status: 'process',
+        stopReason: '',
+        stoppedAt: '',
+        endedAt: '',
+        operator: 'Amel D.',
+        product: 'Multi-lots en attente',
+        batch: 'LOT-26-407 / 408',
+        holdTime: 'Température & HR contrôlées',
+        note: 'Vérifier étiquetage statut CQ avant transfert',
+        calcMode: 'fixed',
+        startTime: '',
+        fixedMinutes: 0,
+        ipc: { lafTemp: '', lod: '', tabletMass: '', hardness: '', disintegration: '', roomEnv: '20.1°C / 40%' },
+        bins: [
+          { type: 'Bin Granulé',  code: 'BIN-GR-014', weight: 175.5, batch: 'LOT-26-408' },
+          { type: 'Bin Granulé',  code: 'BIN-GR-015', weight: 174.0, batch: 'LOT-26-408' },
+          { type: 'Bin Comprimé', code: 'BIN-CP-021', weight: 168.2, batch: 'LOT-26-407' }
+        ],
+        equipments: [
+          { name: 'Zone Quarantaine Granulés', state: 'process' },
+          { name: 'Zone Comprimés Nus Libérés', state: 'process' }
+        ]
+      },
+      {
+        id: 'laverie-sale',
+        code: 'SALLE 07A',
+        name: 'Laverie — Matériel Sale',
+        status: 'process',
+        stopReason: '',
+        stoppedAt: '',
+        endedAt: '',
+        operator: 'Farid L.',
+        product: 'Accessoires Granulation',
+        batch: 'LOT-26-407',
+        holdTime: 'CHT respecté',
+        note: 'Cycle lavage alcalin + rinçage eau purifiée',
+        calcMode: 'fixed',
+        startTime: getDefaultStartIso(0.4),
+        fixedMinutes: 75,
+        ipc: { lafTemp: '', lod: '', tabletMass: '', hardness: '', disintegration: '', roomEnv: '22.0°C / 52%' },
+        equipments: [
+          { name: 'Cabine de lavage haute pression', state: 'process' },
+          { name: 'Bac trempage poinçons & matrices', state: 'dirty' }
+        ]
+      },
+      {
+        id: 'laverie-propre',
+        code: 'SALLE 07B',
+        name: 'Laverie — Matériel Propre',
+        status: 'clean',
+        stopReason: '',
+        stoppedAt: '',
+        endedAt: '',
+        operator: 'Farid L.',
+        product: 'Stock matériel propre séché',
+        batch: 'Prêt emploi',
+        holdTime: 'DHT valide 72h sous housse',
+        note: '2 conteneurs IBC + jeu poinçons prêts',
+        calcMode: 'fixed',
+        startTime: '',
+        fixedMinutes: 0,
+        ipc: { lafTemp: '21.0 °C', lod: '', tabletMass: '', hardness: '', disintegration: '', roomEnv: '20.5°C / 38%' },
+        equipments: [
+          { name: 'Étuve / Tunnel de séchage', state: 'clean' },
+          { name: 'Zone stockage sous flux propre', state: 'clean' }
+        ]
+      }
+    ];
+
+    let rooms = JSON.parse(localStorage.getItem('pharma_dry_rooms_v4')) || JSON.parse(JSON.stringify(DEFAULT_ROOMS));
+    let currentFilter = 'all';
+    let editingRoomId = null;
+    let actionRoomId = null;
+    let tempBins = [];
+
+    function saveRooms() {
+      localStorage.setItem('pharma_dry_rooms_v4', JSON.stringify(rooms));
+    }
+
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.classList.remove('opacity-0');
+      setTimeout(() => el.classList.add('opacity-0'), 3000);
+    }
+
+    function nowTimeShort() {
+      return new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+    }
+
+    function computeProcessTiming(room) {
+      let totalMinutes = 0;
+      let totalTablets = 0;
+
+      if (room.calcMode === 'compression' && room.batchKg > 0 && room.avgMass > 0 && room.speed > 0) {
+        totalTablets = Math.round((room.batchKg * 1_000_000) / room.avgMass);
+        totalMinutes = (totalTablets / room.speed) * 60;
+      } else if (room.fixedMinutes > 0) {
+        totalMinutes = Number(room.fixedMinutes);
+      }
+
+      if (!room.startTime || totalMinutes <= 0) {
+        return { active: false, totalMinutes, totalTablets };
+      }
+
+      const startMs = new Date(room.startTime).getTime();
+      const endMs = startMs + totalMinutes * 60 * 1000;
+      const nowMs = Date.now();
+      const remainingMs = endMs - nowMs;
+      const elapsedMs = Math.max(0, nowMs - startMs);
+      const pct = Math.min(100, Math.max(0, (elapsedMs / (totalMinutes * 60 * 1000)) * 100));
+
+      return {
+        active: true,
+        paused: room.status === 'stopped',
+        finished: room.status === 'finished',
+        startMs,
+        endMs,
+        remainingMs,
+        totalMinutes,
+        totalTablets,
+        pct
+      };
+    }
+
+    function formatDurationMs(ms) {
+      const overdue = ms < 0;
+      const absSec = Math.floor(Math.abs(ms) / 1000);
+      const h = Math.floor(absSec / 3600);
+      const m = Math.floor((absSec % 3600) / 60);
+      const s = absSec % 60;
+      const str = `${String(h).padStart(2, '0')}h ${String(m).padStart(2, '0')}m ${String(s).padStart(2, '0')}s`;
+      return overdue ? `Dépassement +${str}` : str;
+    }
+
+    function formatClockTime(ms) {
+      return new Date(ms).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+    }
+
+    function renderFilters() {
+      const counts = { all: rooms.length };
+      Object.keys(STATUS_CONFIG).forEach(k => counts[k] = rooms.filter(r => r.status === k).length);
+
+      const items = [
+        { key: 'all',      label: `Toutes (${counts.all})` },
+        { key: 'process',  label: `🟢 En process (${counts.process})` },
+        { key: 'stopped',  label: `🛑 Arrêt (${counts.stopped})` },
+        { key: 'finished', label: `🏁 Fin de lot (${counts.finished})` },
+        { key: 'setup',    label: `🟣 Montage (${counts.setup})` },
+        { key: 'dirty',    label: `🟠 À nettoyer (${counts.dirty})` },
+        { key: 'clean',    label: `🔵 Nettoyées (${counts.clean})` }
+      ];
+
+      document.getElementById('filterButtons').innerHTML = items.map(it => `
+        <button onclick="setFilter('${it.key}')"
+          class="px-3 py-1.5 rounded-lg text-xs font-semibold transition border ${
+            currentFilter === it.key
+              ? 'bg-slate-900 text-white border-slate-900'
+              : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
+          }">
+          ${it.label}
+        </button>
+      `).join('');
+    }
+
+    function setFilter(f) {
+      currentFilter = f;
+      renderFilters();
+      renderRooms();
+    }
+
+    function quickStatus(roomId, newStatus) {
+      const room = rooms.find(r => r.id === roomId);
+      if (!room) return;
+      room.status = newStatus;
+      if (newStatus !== 'stopped') {
+        room.stopReason = '';
+        room.stoppedAt = '';
+      }
+      if (newStatus === 'process') {
+        room.endedAt = '';
+        if (!room.startTime) {
+          const now = new Date();
+          now.setMinutes(now.getMinutes() - now.getTimezoneOffset());
+          room.startTime = now.toISOString().slice(0, 16);
+        }
+      }
+      saveRooms();
+      renderFilters();
+      renderRooms();
+      showToast(`${room.name} → ${STATUS_CONFIG[newStatus].label}`);
+    }
+
+    // Modale Arrêt avec motif
+    function openStopModal(roomId) {
+      const room = rooms.find(r => r.id === roomId);
+      if (!room) return;
+      actionRoomId = roomId;
+      document.getElementById('stopModalTitle').textContent = `${room.code} — ${room.name}`;
+      document.getElementById('stopReasonDetail').value = '';
+      const m = document.getElementById('stopModal');
+      m.classList.remove('hidden');
+      m.classList.add('flex');
+    }
+
+    function closeStopModal() {
+      const m = document.getElementById('stopModal');
+      m.classList.add('hidden');
+      m.classList.remove('flex');
+      actionRoomId = null;
+    }
+
+    function confirmStop() {
+      const room = rooms.find(r => r.id === actionRoomId);
+      if (!room) return;
+      const reason = document.getElementById('stopReasonSelect').value;
+      const detail = document.getElementById('stopReasonDetail').value.trim();
+      room.status = 'stopped';
+      room.stopReason = detail ? `${reason} — ${detail}` : reason;
+      room.stoppedAt = nowTimeShort();
+      saveRooms();
+      renderFilters();
+      renderRooms();
+      closeStopModal();
+      showToast(`🛑 Arrêt enregistré sur ${room.name}`);
+    }
+
+    // Modale Fin de lot
+    function openEndBatchModal(roomId) {
+      const room = rooms.find(r => r.id === roomId);
+      if (!room) return;
+      actionRoomId = roomId;
+      document.getElementById('endBatchModalTitle').textContent = `${room.code} — ${room.name}`;
+      document.getElementById('endBatchSummary').innerHTML = `
+        <strong>Produit :</strong> ${room.product || 'Non renseigné'}<br>
+        <strong>Lot :</strong> <span class="font-mono">${room.batch || 'Non renseigné'}</span><br>
+        <strong>Heure de clôture :</strong> ${nowTimeShort()}
+      `;
+      document.getElementById('endBatchNote').value = '';
+      const m = document.getElementById('endBatchModal');
+      m.classList.remove('hidden');
+      m.classList.add('flex');
+    }
+
+    function closeEndBatchModal() {
+      const m = document.getElementById('endBatchModal');
+      m.classList.add('hidden');
+      m.classList.remove('flex');
+      actionRoomId = null;
+    }
+
+    function confirmEndBatch() {
+      const room = rooms.find(r => r.id === actionRoomId);
+      if (!room) return;
+      const nextSt = document.getElementById('endBatchNextStatus').value;
+      const obs = document.getElementById('endBatchNote').value.trim();
+      const endTimeStr = nowTimeShort();
+
+      room.status = nextSt;
+      room.endedAt = endTimeStr;
+      room.stopReason = '';
+      room.stoppedAt = '';
+      room.startTime = '';
+      room.note = obs
+        ? `Fin lot ${room.batch || ''} à ${endTimeStr} : ${obs}`
+        : `Lot ${room.batch || ''} terminé à ${endTimeStr}`;
+
+      saveRooms();
+      renderFilters();
+      renderRooms();
+      closeEndBatchModal();
+      showToast(`🏁 Fin de lot validée (${room.name})`);
+    }
+
+    function cycleEquipState(roomId, idx) {
+      const room = rooms.find(r => r.id === roomId);
+      if (!room) return;
+      const curIdx = EQUIP_STATES.findIndex(s => s.key === room.equipments[idx].state);
+      const next = EQUIP_STATES[(curIdx + 1) % EQUIP_STATES.length];
+      room.equipments[idx].state = next.key;
+      saveRooms();
+      renderRooms();
+    }
+
+    function renderRooms() {
+      const filtered = currentFilter === 'all' ? rooms : rooms.filter(r => r.status === currentFilter);
+      const grid = document.getElementById('roomsGrid');
+
+      grid.innerHTML = filtered.map(room => {
+        const st = STATUS_CONFIG[room.status] || STATUS_CONFIG.idle;
+        const timing = computeProcessTiming(room);
+
+        // Bandeau d'alerte si Arrêt en cours
+        let stopBannerHtml = '';
+        if (room.status === 'stopped') {
+          stopBannerHtml = `
+            <div class="bg-rose-50 border border-rose-300 rounded-xl p-2.5 text-xs text-rose-900 space-y-1">
+              <div class="flex items-center justify-between font-bold text-rose-700">
+                <span>🛑 ARRÊT EN COURS ${room.stoppedAt ? `(depuis ${room.stoppedAt})` : ''}</span>
+                <button onclick="quickStatus('${room.id}', 'process')" class="bg-emerald-600 hover:bg-emerald-500 text-white px-2 py-0.5 rounded text-[11px] font-semibold">
+                  ▶ Reprendre
+                </button>
+              </div>
+              <p class="font-medium">${room.stopReason || 'Motif non précisé'}</p>
+            </div>
+          `;
+        }
+
+        // Bandeau si Fin de lot enregistrée
+        let endedBannerHtml = '';
+        if (room.endedAt) {
+          endedBannerHtml = `
+            <div class="bg-teal-50 border border-teal-200 rounded-lg px-2.5 py-1.5 text-xs text-teal-900 font-medium flex items-center justify-between">
+              <span>🏁 Lot clôturé à <strong>${room.endedAt}</strong></span>
+              <span class="font-mono text-[11px]">${room.batch || ''}</span>
+            </div>
+          `;
+        }
+
+        // Bloc chronomètre / calcul lot
+        let timerHtml = '';
+        if (timing.active) {
+          const isOverdue = timing.remainingMs < 0;
+          const isPaused = timing.paused;
+          timerHtml = `
+            <div class="bg-slate-900 text-white rounded-xl p-3 space-y-2 ${isPaused ? 'opacity-80 ring-2 ring-rose-500' : ''}">
+              <div class="flex items-center justify-between text-xs">
+                <span class="text-slate-400">
+                  ${isPaused ? '<strong class="text-rose-400">⏸ EN PAUSE (Arrêt)</strong>' : `Fin prévue : <strong class="text-white">${formatClockTime(timing.endMs)}</strong>`}
+                </span>
+                <span class="font-mono font-bold ${isPaused ? 'text-rose-300' : isOverdue ? 'text-rose-400' : 'text-emerald-400'} tabular-nums" data-timer-id="${room.id}">
+                  ${isPaused ? 'Chrono suspendu' : formatDurationMs(timing.remainingMs)}
+                </span>
+              </div>
+              <div class="w-full bg-slate-700 rounded-full h-2 overflow-hidden">
+                <div class="${isPaused ? 'bg-rose-500' : isOverdue ? 'bg-rose-500' : 'bg-emerald-400'} h-2 rounded-full transition-all" style="width:${timing.pct.toFixed(1)}%"></div>
+              </div>
+              ${timing.totalTablets > 0 ? `
+                <div class="flex justify-between text-[11px] text-slate-300 pt-0.5">
+                  <span>Total : <strong>${timing.totalTablets.toLocaleString('fr-FR')} cp</strong></span>
+                  <span>Durée : <strong>${(timing.totalMinutes / 60).toFixed(1)} h</strong> (${Number(room.speed).toLocaleString('fr-FR')} cp/h)</span>
+                </div>
+              ` : ''}
+            </div>
+          `;
+        }
+
+        // Bloc IPC / Paramètres produit
+        const ipc = room.ipc || {};
+        const ipcBadges = [];
+        if (ipc.lafTemp) ipcBadges.push(`<span>🌡 Sortie LAF : <strong>${ipc.lafTemp}</strong></span>`);
+        if (!room.isCompression && ipc.lod) ipcBadges.push(`<span>💧 LOD : <strong>${ipc.lod}</strong></span>`);
+        if (ipc.tabletMass) ipcBadges.push(`<span>⚖️ Masse cp : <strong>${ipc.tabletMass}</strong></span>`);
+        if (ipc.hardness) ipcBadges.push(`<span>💎 Dureté : <strong>${ipc.hardness}</strong></span>`);
+        if (ipc.disintegration) ipcBadges.push(`<span>⏱ Désagrégation : <strong>${ipc.disintegration}</strong></span>`);
+        if (ipc.roomEnv) ipcBadges.push(`<span>🏢 Ambiance : <strong>${ipc.roomEnv}</strong></span>`);
+
+        const ipcHtml = ipcBadges.length ? `
+          <div class="bg-sky-50/80 border border-sky-200/80 rounded-lg p-2.5 text-xs text-slate-700 grid grid-cols-2 gap-1.5">
+            ${ipcBadges.join('')}
+          </div>
+        ` : '';
+
+        // Bloc Bins Stock Intermédiaire
+        let binsHtml = '';
+        if (room.isStock && Array.isArray(room.bins)) {
+          const totalWeight = room.bins.reduce((acc, b) => acc + (parseFloat(b.weight) || 0), 0);
+          binsHtml = `
+            <div class="bg-amber-50/80 border border-amber-200 rounded-xl p-2.5 space-y-2">
+              <div class="flex items-center justify-between text-xs font-bold text-amber-900">
+                <span>📦 Bins en stock (${room.bins.length})</span>
+                <span>Poids total : ${totalWeight.toFixed(1)} kg</span>
+              </div>
+              <div class="space-y-1.5 max-h-40 overflow-y-auto">
+                ${room.bins.length === 0 ? '<p class="text-xs text-slate-500 italic">Aucun bin enregistré.</p>' : room.bins.map(b => `
+                  <div class="bg-white border border-amber-200/80 rounded-lg px-2.5 py-1.5 flex items-center justify-between text-xs">
+                    <div>
+                      <span class="px-1.5 py-0.5 rounded font-semibold text-[10px] ${b.type === 'Bin Granulé' ? 'bg-blue-100 text-blue-800' : 'bg-amber-100 text-amber-800'}">
+                        ${b.type}
+                      </span>
+                      <span class="font-mono font-bold text-slate-800 ml-1">${b.code}</span>
+                      ${b.batch ? `<span class="text-slate-500 ml-1">(${b.batch})</span>` : ''}
+                    </div>
+                    <span class="font-bold text-slate-900 tabular-nums">${Number(b.weight).toFixed(1)} kg</span>
+                  </div>
+                `).join('')}
+              </div>
+            </div>
+          `;
+        }
+
+        // Équipements internes
+        const equipsHtml = room.equipments.map((eq, idx) => {
+          const est = EQUIP_STATES.find(s => s.key === eq.state) || EQUIP_STATES[4];
+          return `
+            <button onclick="cycleEquipState('${room.id}', ${idx})"
+              class="w-full flex items-center justify-between text-left px-2.5 py-1.5 rounded-lg border border-slate-200/80 hover:border-slate-300 bg-slate-50/70 transition text-xs">
+              <span class="font-medium text-slate-700 truncate pr-2">${eq.name}</span>
+              <span class="px-2 py-0.5 rounded-md border text-[11px] font-semibold shrink-0 ${est.cls}">${est.label}</span>
+            </button>
+          `;
+        }).join('');
+
+        return `
+          <article class="bg-white rounded-2xl shadow-sm border border-slate-200 border-t-4 ${st.border} p-4 flex flex-col justify-between space-y-3.5">
+            <div class="space-y-3">
+              <!-- En-tête carte -->
+              <div class="flex items-start justify-between gap-2">
+                <div>
+                  <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400">${room.code}</span>
+                  <h3 class="font-bold text-slate-900 text-base leading-snug">${room.name}</h3>
+                </div>
+                <span class="px-2.5 py-1 rounded-full border text-xs font-bold shrink-0 ${st.badge}">
+                  ${st.label}
+                </span>
+              </div>
+
+              ${stopBannerHtml}
+              ${endedBannerHtml}
+
+              <!-- Infos Lot & Opérateur -->
+              <div class="grid grid-cols-2 gap-2 text-xs bg-slate-50 rounded-xl p-2.5 border border-slate-100">
+                <div>
+                  <span class="text-slate-400 block">Produit</span>
+                  <strong class="text-slate-800">${room.product || '—'}</strong>
+                </div>
+                <div>
+                  <span class="text-slate-400 block">Lot / Opérateur</span>
+                  <strong class="text-slate-800 font-mono">${room.batch || '—'}</strong>
+                  <span class="text-slate-500 block">${room.operator || ''}</span>
+                </div>
+              </div>
+
+              ${timerHtml}
+              ${ipcHtml}
+              ${binsHtml}
+
+              <!-- Équipements -->
+              <div class="space-y-1.5">
+                <div class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Équipements (clic = changer état)</div>
+                ${equipsHtml}
+              </div>
+
+              <!-- CHT/DHT & Note -->
+              <div class="text-xs text-slate-500 flex flex-wrap items-center justify-between gap-1 pt-1 border-t border-slate-100">
+                <span>⏳ ${room.holdTime || 'Aucun délai'}</span>
+                ${room.note ? `<span class="italic text-slate-600">« ${room.note} »</span>` : ''}
+              </div>
+            </div>
+
+            <!-- Actions rapides -->
+            <div class="pt-2 border-t border-slate-100 space-y-2">
+              <div class="flex flex-wrap gap-1">
+                <button onclick="quickStatus('${room.id}', 'process')" class="px-2 py-1 rounded text-[11px] font-semibold bg-emerald-50 text-emerald-700 hover:bg-emerald-100 border border-emerald-200">Process</button>
+                <button onclick="openStopModal('${room.id}')" class="px-2 py-1 rounded text-[11px] font-bold bg-rose-600 text-white hover:bg-rose-700">🛑 Arrêt</button>
+                <button onclick="openEndBatchModal('${room.id}')" class="px-2 py-1 rounded text-[11px] font-bold bg-teal-700 text-white hover:bg-teal-800">🏁 Fin de lot</button>
+                <button onclick="quickStatus('${room.id}', 'setup')" class="px-2 py-1 rounded text-[11px] font-semibold bg-purple-50 text-purple-700 hover:bg-purple-100 border border-purple-200">Montage</button>
+                <button onclick="quickStatus('${room.id}', 'dirty')" class="px-2 py-1 rounded text-[11px] font-semibold bg-amber-50 text-amber-700 hover:bg-amber-100 border border-amber-200">À nettoyer</button>
+                <button onclick="quickStatus('${room.id}', 'clean')" class="px-2 py-1 rounded text-[11px] font-semibold bg-sky-50 text-sky-700 hover:bg-sky-100 border border-sky-200">Propre</button>
+              </div>
+              <button onclick="openModal('${room.id}')" class="w-full py-1.5 rounded-lg bg-slate-900 hover:bg-slate-700 text-white text-xs font-semibold transition">
+                Éditer / Paramètres IPC${room.isStock ? ' / Bins' : ''}
+              </button>
+            </div>
+          </article>
+        `;
+      }).join('');
+    }
+
+    function toggleCalcMode() {
+      const mode = document.getElementById('editCalcMode').value;
+      document.getElementById('compressionCalcBox').classList.toggle('hidden', mode !== 'compression');
+      document.getElementById('fixedDurationBox').classList.toggle('hidden', mode === 'compression');
+    }
+
+    function toggleStopReasonInEdit() {
+      const st = document.getElementById('editStatus').value;
+      document.getElementById('editStopReasonBox').classList.toggle('hidden', st !== 'stopped');
+    }
+
+    function setStartNow() {
+      const now = new Date();
+      now.setMinutes(now.getMinutes() - now.getTimezoneOffset());
+      document.getElementById('editStartTime').value = now.toISOString().slice(0, 16);
+    }
+
+    function openModal(roomId) {
+      const room = rooms.find(r => r.id === roomId);
+      if (!room) return;
+      editingRoomId = roomId;
+
+      document.getElementById('modalRoomCode').textContent = room.code;
+      document.getElementById('modalRoomName').textContent = room.name;
+      document.getElementById('editStatus').value = room.status;
+      document.getElementById('editStopReasonInput').value = room.stopReason || '';
+      toggleStopReasonInEdit();
+
+      document.getElementById('editOperator').value = room.operator || '';
+      document.getElementById('editProduct').value = room.product || '';
+      document.getElementById('editBatch').value = room.batch || '';
+      document.getElementById('editHoldTime').value = room.holdTime || '';
+      document.getElementById('editNote').value = room.note || '';
+
+      document.getElementById('editStartTime').value = room.startTime || '';
+      document.getElementById('editCalcMode').value = room.calcMode || 'fixed';
+      document.getElementById('editFixedMinutes').value = room.fixedMinutes || '';
+      document.getElementById('editBatchKg').value = room.batchKg || '';
+      document.getElementById('editAvgMass').value = room.avgMass || '';
+      document.getElementById('editSpeed').value = room.speed || '';
+      toggleCalcMode();
+
+      const ipc = room.ipc || {};
+      document.getElementById('editLafTemp').value = ipc.lafTemp || '';
+      document.getElementById('editLod').value = ipc.lod || '';
+      document.getElementById('editTabletMass').value = ipc.tabletMass || '';
+      document.getElementById('editHardness').value = ipc.hardness || '';
+      document.getElementById('editDisintegration').value = ipc.disintegration || '';
+      document.getElementById('editRoomEnv').value = ipc.roomEnv || '';
+
+      document.getElementById('lodFieldWrapper').classList.toggle('hidden', !!room.isCompression);
+
+      const binsSec = document.getElementById('binsSection');
+      if (room.isStock) {
+        binsSec.classList.remove('hidden');
+        tempBins = JSON.parse(JSON.stringify(room.bins || []));
+        renderModalBins();
+      } else {
+        binsSec.classList.add('hidden');
+        tempBins = [];
+      }
+
+      const modal = document.getElementById('editModal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    function renderModalBins() {
+      const list = document.getElementById('modalBinsList');
+      const totalKg = tempBins.reduce((s, b) => s + (parseFloat(b.weight) || 0), 0);
+      document.getElementById('modalBinsTotal').textContent = `${tempBins.length} bin(s) • ${totalKg.toFixed(1)} kg`;
+
+      if (tempBins.length === 0) {
+        list.innerHTML = '<p class="text-xs text-slate-500 italic">Aucun bin dans le stock intermédiaire.</p>';
+        return;
+      }
+
+      list.innerHTML = tempBins.map((b, i) => `
+        <div class="flex items-center justify-between bg-white px-3 py-2 rounded-lg border border-amber-200 text-xs">
+          <div>
+            <span class="font-bold text-amber-900">${b.type}</span> —
+            <span class="font-mono font-semibold">${b.code}</span>
+            ${b.batch ? `<span class="text-slate-500">• Lot ${b.batch}</span>` : ''}
+          </div>
+          <div class="flex items-center gap-3">
+            <span class="font-bold">${Number(b.weight).toFixed(1)} kg</span>
+            <button type="button" onclick="removeBinItem(${i})" class="text-rose-600 hover:text-rose-800 font-bold">✕</button>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    function addBinItem() {
+      const type = document.getElementById('newBinType').value;
+      const code = document.getElementById('newBinCode').value.trim();
+      const weight = parseFloat(document.getElementById('newBinWeight').value);
+      const batch = document.getElementById('newBinBatch').value.trim();
+
+      if (!code || isNaN(weight) || weight <= 0) {
+        showToast('⚠️ Renseignez le code Bin et un poids valide.');
+        return;
+      }
+      tempBins.push({ type, code, weight, batch });
+      document.getElementById('newBinCode').value = '';
+      document.getElementById('newBinWeight').value = '';
+      document.getElementById('newBinBatch').value = '';
+      renderModalBins();
+    }
+
+    function removeBinItem(idx) {
+      tempBins.splice(idx, 1);
+      renderModalBins();
+    }
+
+    function closeModal() {
+      const modal = document.getElementById('editModal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+      editingRoomId = null;
+    }
+
+    function saveModal() {
+      const room = rooms.find(r => r.id === editingRoomId);
+      if (!room) return;
+
+      room.status = document.getElementById('editStatus').value;
+      room.stopReason = room.status === 'stopped' ? document.getElementById('editStopReasonInput').value.trim() : '';
+      if (room.status === 'stopped' && !room.stoppedAt) room.stoppedAt = nowTimeShort();
+      if (room.status !== 'stopped') room.stoppedAt = '';
+
+      room.operator = document.getElementById('editOperator').value.trim();
+      room.product = document.getElementById('editProduct').value.trim();
+      room.batch = document.getElementById('editBatch').value.trim();
+      room.holdTime = document.getElementById('editHoldTime').value.trim();
+      room.note = document.getElementById('editNote').value.trim();
+
+      room.startTime = document.getElementById('editStartTime').value;
+      room.calcMode = document.getElementById('editCalcMode').value;
+      room.fixedMinutes = parseFloat(document.getElementById('editFixedMinutes').value) || 0;
+      room.batchKg = parseFloat(document.getElementById('editBatchKg').value) || 0;
+      room.avgMass = parseFloat(document.getElementById('editAvgMass').value) || 0;
+      room.speed = parseFloat(document.getElementById('editSpeed').value) || 0;
+
+      room.ipc = {
+        lafTemp: document.getElementById('editLafTemp').value.trim(),
+        lod: room.isCompression ? '' : document.getElementById('editLod').value.trim(),
+        tabletMass: document.getElementById('editTabletMass').value.trim(),
+        hardness: document.getElementById('editHardness').value.trim(),
+        disintegration: document.getElementById('editDisintegration').value.trim(),
+        roomEnv: document.getElementById('editRoomEnv').value.trim()
+      };
+
+      if (room.isStock) {
+        room.bins = tempBins;
+      }
+
+      saveRooms();
+      renderFilters();
+      renderRooms();
+      closeModal();
+      showToast('✅ Modifications enregistrées');
+    }
+
+    function copyTeamReport() {
+      const nowStr = new Date().toLocaleString('fr-FR');
+      const lines = [`📊 POINT ATELIER FORMES SÈCHES (${nowStr})`, ''];
+      rooms.forEach(r => {
+        const st = STATUS_CONFIG[r.status]?.label || r.status;
+        const timing = computeProcessTiming(r);
+        let line = `• ${r.name} : [${st}] — ${r.product || '-'} (${r.batch || '-'})`;
+        if (r.status === 'stopped' && r.stopReason) {
+          line += ` | 🛑 Motif arrêt: ${r.stopReason}`;
+        }
+        if (r.endedAt) {
+          line += ` | 🏁 Fin lot: ${r.endedAt}`;
+        }
+        if (timing.active && !timing.paused) {
+          line += ` | Fin prévue: ${formatClockTime(timing.endMs)} (Reste: ${formatDurationMs(timing.remainingMs)})`;
+        }
+        if (r.isStock && r.bins?.length) {
+          const binsTxt = r.bins.map(b => `${b.type} ${b.code}: ${b.weight}kg`).join(', ');
+          line += ` | Stock: ${binsTxt}`;
+        }
+        lines.push(line);
+      });
+      navigator.clipboard.writeText(lines.join('\n')).then(() => {
+        showToast('📋 Rapport copié ! Prêt à coller sur WhatsApp / Teams.');
+      });
+    }
+
+    function exportCSV() {
+      const headers = ['Code', 'Salle', 'Statut', 'Motif_Arret', 'Fin_Lot', 'Produit', 'Lot', 'Operateur', 'Delai_CHT_DHT', 'Notes_ou_Bins'];
+      const rows = rooms.map(r => {
+        const st = STATUS_CONFIG[r.status]?.label || r.status;
+        const extra = r.isStock && r.bins
+          ? r.bins.map(b => `${b.type} ${b.code} (${b.weight}kg)`).join(' ; ')
+          : (r.note || '');
+        return [r.code, r.name, st, r.stopReason, r.endedAt, r.product, r.batch, r.operator, r.holdTime, extra]
+          .map(v => `"${String(v || '').replace(/"/g, '""')}"`).join(',');
+      });
+      const csv = '\uFEFF' + [headers.join(','), ...rows].join('\n');
+      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = `suivi_atelier_${new Date().toISOString().slice(0, 10)}.csv`;
+      a.click();
+    }
+
+    function resetDemoData() {
+      if (!confirm('Réinitialiser toutes les salles avec les données par défaut ?')) return;
+      rooms = JSON.parse(JSON.stringify(DEFAULT_ROOMS));
+      saveRooms();
+      renderFilters();
+      renderRooms();
+      showToast('↺ Données réinitialisées');
+    }
+
+    setInterval(() => {
+      document.getElementById('liveClock').textContent = new Date().toLocaleTimeString('fr-FR');
+      rooms.forEach(room => {
+        const el = document.querySelector(`[data-timer-id="${room.id}"]`);
+        if (el) {
+          const t = computeProcessTiming(room);
+          if (t.active && !t.paused) el.textContent = formatDurationMs(t.remainingMs);
+        }
+      });
+    }, 1000);
+
+    renderFilters();
+    renderRooms();
+  </script>
+</body>
+</html>
